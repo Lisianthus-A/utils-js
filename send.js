@@ -39,6 +39,9 @@ const htmlString = `
   <body>
     <input id="i" type="file" />
     <button id="b">上传</button>
+    <br />
+    <input id="i2" />
+    <button id="b2">提交文本</button>
     <script>
       const el = document.getElementById("b");
       el.onclick = async () => {
@@ -51,6 +54,17 @@ const htmlString = `
         fd.append("file", file);
         fd.append("name", file.name);
         const res = await fetch("/upload", { method: "POST", body: fd });
+        alert(res.status === 200 ? "done" : "failed");
+      };
+      const b2 = document.getElementById("b2");
+      b2.onclick = async () => {
+        const input = document.getElementById("i2");
+        const text = input.value;
+        const res = await fetch("/upload-text", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
         alert(res.status === 200 ? "done" : "failed");
       };
     </script>
@@ -111,6 +125,33 @@ const server = http.createServer((req, res) => {
 
       res.statusCode = 200;
       res.end();
+    });
+  }
+  if (req.method === "POST" && req.url === "/upload-text") {
+    console.log("uploading text");
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+    });
+    req.on("error", (err) => {
+      console.log(err);
+      res.statusCode = 500;
+      res.end();
+    });
+    req.on("end", () => {
+      const { text } = JSON.parse(body);
+      const id = randomString(16);
+      fs.writeFile(path.join(DIRPATH, `${id}-text.txt`), text, (err) => {
+        if (err) {
+          console.log(err);
+          res.statusCode = 500;
+          res.end();
+          return;
+        }
+        console.log("done. receive text");
+        res.statusCode = 200;
+        res.end();
+      });
     });
   }
 });
