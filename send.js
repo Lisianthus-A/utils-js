@@ -110,9 +110,12 @@ const server = http.createServer((req, res) => {
         }
       });
 
+      const suffix = fields.name.match(/\.[^\.]+$/)[0];
       const id = randomString(16);
+      const fileName = `${id}${suffix || ""}`;
+
       const writerStream = fs.createWriteStream(
-        path.join(DIRPATH, `${id}-${fields.name}`)
+        path.join(DIRPATH, fileName),
       );
       writerStream.write(fields.file, "binary");
       writerStream.end();
@@ -120,7 +123,7 @@ const server = http.createServer((req, res) => {
         console.log(err);
       });
       writerStream.on("finish", () => {
-        console.log("done. receive file:", fields.name);
+        console.log("done. receive file:", fileName);
       });
 
       res.statusCode = 200;
@@ -156,6 +159,25 @@ const server = http.createServer((req, res) => {
   }
 });
 
+const getNetWorkIPs = () => {
+  const os = require("os");
+  const interfaces = os.networkInterfaces();
+  const addresses = [];
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name]) {
+      if (iface.family === "IPv4" && !iface.internal) {
+        addresses.push(iface.address);
+      }
+    }
+  }
+  return addresses;
+};
+
+const networkIPs = getNetWorkIPs();
+
 server.listen(PORT, () => {
   console.log(`Send Server is Running on ${PORT}`);
+  networkIPs.forEach((ip) => {
+    console.log(`Network URL: http://${ip}:${PORT}`);
+  });
 });
