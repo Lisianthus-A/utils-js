@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>二维码解码 · QR Decoder</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%234f46e5'/%3E%3Cg fill='%23fff'%3E%3Crect x='5' y='5' width='6' height='6' rx='1.2'/%3E%3Crect x='13' y='5' width='6' height='6' rx='1.2'/%3E%3Crect x='5' y='13' width='6' height='6' rx='1.2'/%3E%3Crect x='13' y='13' width='3' height='3' rx='0.6'/%3E%3Crect x='18' y='13' width='2' height='2' rx='0.5'/%3E%3Crect x='13' y='18' width='2' height='2' rx='0.5'/%3E%3Crect x='17' y='17' width='3' height='3' rx='0.6'/%3E%3C/g%3E%3C/svg%3E" />
+<style>
+  :root{
+    --bg:#f4f5f8;
+    --surface:#ffffff;
+    --line:#e5e7eb;
+    --line-strong:#d3d6dd;
+    --text:#12141a;
+    --muted:#6b7280;
+    --muted-2:#9aa1ad;
+    --accent:#4f46e5;
+    --accent-soft:#eef0ff;
+    --ok:#0f9d58;
+    --ok-soft:#e8f6ee;
+    --err:#d92d20;
+    --err-soft:#fdecea;
+    --radius:16px;
+    --shadow:0 1px 2px rgba(16,24,40,.04), 0 12px 32px -12px rgba(16,24,40,.12);
+  }
+
+  *{box-sizing:border-box;}
+  [hidden]{display:none !important;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(900px 420px at 12% -8%, #e9ecff 0%, rgba(233,236,255,0) 62%),
+      radial-gradient(760px 380px at 92% 0%, #e6f7f5 0%, rgba(230,247,245,0) 58%),
+      var(--bg);
+    color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    -webkit-font-smoothing:antialiased;
+    line-height:1.6;
+  }
+
+  .page{max-width:1120px;margin:0 auto;padding:48px 24px 56px;}
+
+  /* ---------- header ---------- */
+  .hero{margin-bottom:28px;}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--accent);background:var(--accent-soft);
+    padding:6px 12px;border-radius:999px;
+  }
+  .hero h1{
+    font-size:38px;line-height:1.2;margin:16px 0 8px;
+    letter-spacing:-.02em;font-weight:700;
+  }
+  .hero p{margin:0;color:var(--muted);font-size:15px;text-wrap:pretty;}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;}
+  .chip{
+    display:inline-flex;align-items:center;gap:6px;
+    font-size:12.5px;color:#3f4652;background:rgba(255,255,255,.78);
+    border:1px solid var(--line);border-radius:999px;padding:5px 11px;
+    backdrop-filter:blur(6px);
+  }
+  .chip svg{flex:none;color:var(--ok);}
+
+  /* ---------- layout ---------- */
+  .layout{display:grid;grid-template-columns:1.02fr .98fr;gap:20px;align-items:start;}
+  @media (min-width:901px){
+    .layout > .card:first-child{position:sticky;top:24px;}
+    .results-card{min-height:373px;}
+  }
+  @media (max-width:900px){
+    .layout{grid-template-columns:1fr;}
+    .page{padding:32px 18px 44px;}
+    .hero h1{font-size:30px;}
+    .empty{padding:26px 16px;}
+    .results{max-height:none;}
+  }
+
+  .card{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    box-shadow:var(--shadow);
+    padding:20px;
+  }
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;}
+  .card-title{font-size:14px;font-weight:650;letter-spacing:.01em;display:flex;align-items:center;gap:8px;}
+  .card-title .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);}
+  .muted{color:var(--muted);font-size:12.5px;font-weight:400;}
+
+  /* ---------- dropzone ---------- */
+  .dropzone{
+    position:relative;
+    border:1.5px dashed var(--line-strong);
+    border-radius:14px;
+    padding:34px 22px 30px;
+    text-align:center;
+    background:linear-gradient(180deg,#fbfbfd 0%,#ffffff 100%);
+    transition:border-color .18s ease, background .18s ease, transform .18s ease;
+  }
+  .dropzone:hover{border-color:#bfc4cf;}
+  .dropzone.is-drag{
+    border-color:var(--accent);
+    background:var(--accent-soft);
+    transform:scale(1.005);
+  }
+  .dz-icon{
+    width:64px;height:64px;margin:0 auto 14px;border-radius:18px;
+    display:grid;place-items:center;
+    background:#fff;border:1px solid var(--line);
+    box-shadow:0 6px 18px -10px rgba(16,24,40,.24);
+    color:var(--accent);
+  }
+  .dz-title{font-size:15.5px;font-weight:650;margin:0 0 4px;}
+  .dz-sub{font-size:13px;color:var(--muted);margin:0 0 18px;text-wrap:pretty;}
+  .dz-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}
+
+  .btn{
+    appearance:none;border:1px solid transparent;cursor:pointer;
+    font-family:inherit;font-size:13.5px;font-weight:600;
+    padding:9px 16px;border-radius:10px;
+    display:inline-flex;align-items:center;gap:7px;
+    transition:background .16s ease, box-shadow .16s ease, border-color .16s ease, color .16s ease;
+    white-space:nowrap;
+  }
+  .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+  .btn-primary{
+    background:var(--accent);color:#fff;
+    box-shadow:0 1px 2px rgba(79,70,229,.24), 0 10px 20px -12px rgba(79,70,229,.8);
+  }
+  .btn-primary:hover{background:#4338ca;}
+  .btn-ghost{
+    background:#fff;color:#374151;border-color:var(--line-strong);
+  }
+  .btn-ghost:hover{background:#f9fafb;border-color:#c3c8d2;}
+  .btn-quiet{
+    background:transparent;color:var(--muted);padding:6px 10px;font-size:12.5px;font-weight:500;
+    border-radius:8px;
+  }
+  .btn-quiet:hover{background:#f3f4f6;color:#374151;}
+
+  .dz-hint{margin:16px 0 0;font-size:12px;color:var(--muted-2);}
+  kbd{
+    display:inline-block;font-family:inherit;font-size:11px;font-weight:600;
+    background:#fff;border:1px solid var(--line-strong);border-bottom-width:2px;
+    border-radius:5px;padding:1px 5px;color:#4b5563;
+  }
+
+  .dz-foot{
+    display:flex;align-items:center;gap:8px;justify-content:center;
+    margin-top:16px;padding-top:14px;border-top:1px solid #f0f1f4;
+    font-size:11.5px;color:var(--muted-2);
+  }
+
+  /* ---------- results ---------- */
+  .results-card{display:flex;flex-direction:column;}
+  .results-head-actions{display:flex;align-items:center;gap:6px;}
+
+  .empty{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:38px 20px;color:var(--muted-2);
+  }
+  .empty svg{opacity:.5;margin-bottom:12px;}
+  .empty p{margin:0;font-size:13px;max-width:250px;line-height:1.7;}
+
+  .results{display:flex;flex-direction:column;gap:12px;max-height:620px;overflow:auto;padding-right:2px;}
+  .results::-webkit-scrollbar{width:8px;}
+  .results::-webkit-scrollbar-thumb{background:#e0e2e8;border-radius:99px;}
+
+  .result{
+    border:1px solid var(--line);
+    border-radius:13px;
+    padding:12px;
+    background:#fff;
+    animation:pop .22s ease both;
+  }
+  @keyframes pop{
+    from{opacity:0;transform:translateY(6px);}
+    to{opacity:1;transform:none;}
+  }
+  .result-top{display:flex;align-items:flex-start;gap:10px;}
+  .thumb{
+    width:44px;height:44px;flex:none;border-radius:9px;object-fit:cover;
+    border:1px solid var(--line);background:#f7f8fa;
+  }
+  .result-meta{flex:1;min-width:0;}
+  .fname{
+    font-size:13px;font-weight:600;color:#1f2430;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .fsize{font-size:11.5px;color:var(--muted-2);margin-top:1px;}
+  .badge{
+    flex:none;font-size:11px;font-weight:650;letter-spacing:.02em;
+    padding:3px 8px;border-radius:999px;
+  }
+  .badge.ok{background:var(--ok-soft);color:var(--ok);}
+  .badge.err{background:var(--err-soft);color:var(--err);}
+  .badge.loading{background:#f1f2f6;color:var(--muted);}
+
+  .code-wrap{margin-top:10px;position:relative;}
+  .code{
+    margin:0;
+    font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size:12.5px;line-height:1.7;color:#20242c;
+    background:#f8f9fb;border:1px solid #eef0f4;border-radius:9px;
+    padding:10px 12px;max-height:176px;overflow:auto;
+    white-space:pre-wrap;word-break:break-word;
+  }
+  .code::-webkit-scrollbar{width:8px;height:8px;}
+  .code::-webkit-scrollbar-thumb{background:#dcdfe6;border-radius:99px;}
+
+  .result-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+  .mini{
+    font-size:12px;font-weight:550;padding:5px 10px;border-radius:7px;cursor:pointer;
+    background:#fff;border:1px solid var(--line-strong);color:#374151;
+    display:inline-flex;align-items:center;gap:5px;
+    transition:background .15s ease, color .15s ease, border-color .15s ease;
+    font-family:inherit;
+  }
+  .mini:hover{background:#f7f8fa;}
+  .mini.done{background:var(--ok-soft);border-color:#bfe6d1;color:var(--ok);}
+  .mini.danger:hover{background:var(--err-soft);border-color:#f5c2bd;color:var(--err);}
+  .err-msg{margin-top:9px;font-size:12.5px;color:var(--err);background:var(--err-soft);border-radius:8px;padding:8px 11px;}
+
+  .spinner{
+    width:14px;height:14px;border-radius:50%;
+    border:2px solid #d7dae2;border-top-color:var(--accent);
+    animation:spin .7s linear infinite;display:inline-block;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* ---------- toast ---------- */
+  .toast{
+    position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);
+    background:#1b1f27;color:#fff;font-size:13px;
+    padding:10px 16px;border-radius:10px;
+    box-shadow:0 14px 34px -14px rgba(0,0,0,.6);
+    opacity:0;pointer-events:none;transition:opacity .2s ease, transform .2s ease;
+    z-index:50;max-width:82vw;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0);}
+
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+</style>
+</head>
+<body>
+
+<div class="page">
+  <header class="hero">
+    <span class="eyebrow">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M20 20v.01M17 20v.01"/></svg>
+      QR Decoder
+    </span>
+    <h1>二维码解码</h1>
+    <p>上传图片或直接粘贴截图，立即把二维码还原成文本。</p>
+    <div class="chips">
+      <span class="chip">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+        纯本地解码，图片不上传
+      </span>
+      <span class="chip">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>
+        支持 Ctrl+V 粘贴
+      </span>
+      <span class="chip">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 12h18M3 17h12"/></svg>
+        可批量选择多张
+      </span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- 输入区 -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-title"><span class="dot"></span>图片输入</div>
+        <span class="muted">JPG / PNG / WebP / GIF / BMP</span>
+      </div>
+
+      <div class="dropzone" id="dropzone">
+        <div class="dz-icon">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 9l5-5 5 5"/><path d="M12 4v12"/></svg>
+        </div>
+        <p class="dz-title">把二维码图片拖到这里</p>
+        <p class="dz-sub">或者从本地选择、从剪贴板粘贴</p>
+        <div class="dz-actions">
+          <button class="btn btn-primary" id="pickBtn" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/></svg>
+            选择图片
+          </button>
+          <button class="btn btn-ghost" id="pasteBtn" type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>
+            粘贴剪贴板
+          </button>
+        </div>
+        <p class="dz-hint">任意位置按 <kbd>Ctrl</kbd> + <kbd>V</kbd>（Mac 为 <kbd>⌘</kbd> + <kbd>V</kbd>）也能直接粘贴</p>
+      </div>
+
+      <div class="dz-foot">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        解码完全在浏览器内完成，不会发起任何网络请求
+      </div>
+
+      <input type="file" id="fileInput" accept="image/*" multiple class="sr-only" />
+    </section>
+
+    <!-- 结果区 -->
+    <section class="card results-card">
+      <div class="card-head">
+        <div class="card-title"><span class="dot" style="background:var(--ok)"></span>解码结果 <span class="muted" id="resultCount"></span></div>
+        <div class="results-head-actions">
+          <button class="btn btn-quiet" id="clearBtn" type="button" hidden>清空</button>
+        </div>
+      </div>
+
+      <div class="empty" id="emptyState">
+        <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20.5 14v.01M20.5 20.5v.01M17 20.5v.01M14 20.5v.01"/></svg>
+        <p>还没有结果。上传一张二维码图片，解码后的文本会出现在这里。</p>
+      </div>
+
+      <div class="results" id="results" hidden></div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/jsQR.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var MAX_LONG_SIDE = 1800;
+
+  var dropzone   = document.getElementById('dropzone');
+  var fileInput  = document.getElementById('fileInput');
+  var pickBtn    = document.getElementById('pickBtn');
+  var pasteBtn   = document.getElementById('pasteBtn');
+  var clearBtn   = document.getElementById('clearBtn');
+  var resultsEl  = document.getElementById('results');
+  var emptyEl    = document.getElementById('emptyState');
+  var countEl    = document.getElementById('resultCount');
+  var toastEl    = document.getElementById('toast');
+
+  var items = [];
+  var seq = 0;
+
+  if (!window.jsQR) {
+    emptyEl.innerHTML = '<p>解码库加载失败，请确认 vendor/jsQR.js 文件存在。</p>';
+    return;
+  }
+
+  /* ---------------- utils ---------------- */
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { toastEl.classList.remove('show'); }, 2000);
+  }
+
+  function fmtSize(bytes) {
+    if (!bytes && bytes !== 0) return '';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1024 / 1024).toFixed(2) + ' MB';
+  }
+
+  function uid() { return 'r' + (++seq); }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }).catch(fallback);
+    }
+    return Promise.resolve(fallback());
+
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+  }
+
+  function detectKind(text) {
+    if (/^https?:\/\//i.test(text)) return '链接';
+    if (/^WIFI:/i.test(text)) return 'WiFi 配置';
+    if (/^BEGIN:VCARD/i.test(text)) return '名片';
+    if (/^mailto:/i.test(text)) return '邮件';
+    if (/^tel:/i.test(text)) return '电话';
+    if (/^sms:/i.test(text)) return '短信';
+    if (/^BEGIN:VEVENT/i.test(text)) return '日程';
+    if (/^geo:/i.test(text)) return '位置';
+    return '文本';
+  }
+
+  /* ---------------- decode ---------------- */
+
+  function loadBitmap(file) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(file).catch(function () { return loadViaImg(file); });
+    }
+    return Promise.resolve(loadViaImg(file));
+  }
+
+  function loadViaImg(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+        resolve(img);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('浏览器无法解析这张图片'));
+      };
+      img.src = url;
+    });
+  }
+
+  function drawScaled(source, longSideTarget) {
+    var w = source.width, h = source.height;
+    var scale = longSideTarget / Math.max(w, h);
+    var cw = Math.max(1, Math.round(w * scale));
+    var ch = Math.max(1, Math.round(h * scale));
+
+    var canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    var ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(source, 0, 0, cw, ch);
+    return canvas;
+  }
+
+  function decodeFromBitmap(source) {
+    var longSide = Math.max(source.width, source.height);
+    if (!longSide) throw new Error('图片尺寸异常');
+
+    var base = Math.min(longSide, MAX_LONG_SIDE);
+    var targets = [base];
+    if (base < 900) targets.push(Math.min(base * 2.2, MAX_LONG_SIDE));
+
+    for (var i = 0; i < targets.length; i++) {
+      var canvas = drawScaled(source, targets[i]);
+      var ctx = canvas.getContext('2d', { willReadFrequently: true });
+      var data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      var res = window.jsQR(data.data, data.width, data.height, {
+        inversionAttempts: 'attemptBoth'
+      });
+      if (res && res.data) return res.data;
+    }
+    return null;
+  }
+
+  /* ---------------- flow ---------------- */
+
+  function handleFiles(fileList) {
+    var files = Array.prototype.slice.call(fileList || []).filter(function (f) {
+      return f && (f.type.indexOf('image/') === 0 || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(f.name || ''));
+    });
+
+    if (!files.length) {
+      toast('没有识别到图片文件');
+      return;
+    }
+
+    files.forEach(function (file) {
+      var item = {
+        id: uid(),
+        name: file.name || ('剪贴板图片 ' + new Date().toLocaleTimeString('zh-CN')),
+        size: file.size,
+        thumb: URL.createObjectURL(file),
+        status: 'loading',
+        code: '',
+        error: '',
+        width: 0,
+        height: 0
+      };
+      items.unshift(item);
+      render();
+      new Promise(function (r) { setTimeout(r, 20); })
+        .then(function () { return loadBitmap(file); })
+        .then(function (bmp) {
+          item.width = bmp.width;
+          item.height = bmp.height;
+          var code = decodeFromBitmap(bmp);
+          if (typeof bmp.close === 'function') bmp.close();
+          if (code) {
+            item.status = 'ok';
+            item.code = code;
+          } else {
+            item.status = 'fail';
+            item.error = '未在图片中识别到二维码。可以试试裁剪到二维码区域，或换一张更清晰的图。';
+          }
+        })
+        .catch(function (err) {
+          item.status = 'fail';
+          item.error = err && err.message ? err.message : '图片读取失败';
+        })
+        .then(function () { render(); });
+    });
+
+    // 手机端：结果在下方，解码开始后自动滚过去
+    if (window.matchMedia && window.matchMedia('(max-width: 900px)').matches) {
+      var panel = document.querySelector('.results-card');
+      setTimeout(function () {
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    }
+  }
+
+  /* ---------------- render ---------------- */
+
+  var cardMap = {};   // id -> DOM 节点，复用以避免重复播放入场动画
+
+  function render() {
+    var has = items.length > 0;
+    emptyEl.hidden = has;
+    resultsEl.hidden = !has;
+    clearBtn.hidden = !has;
+
+    var okCount = items.filter(function (i) { return i.status === 'ok'; }).length;
+    countEl.textContent = has ? '（' + okCount + ' / ' + items.length + '）' : '';
+
+    items.forEach(function (item, idx) {
+      var card = cardMap[item.id];
+      if (!card) {
+        card = createCard(item);
+        cardMap[item.id] = card;
+      }
+      updateCard(card, item);
+      if (resultsEl.children[idx] !== card) {
+        resultsEl.insertBefore(card, resultsEl.children[idx] || null);
+      }
+    });
+
+    // 清理已被移除的卡片
+    Array.prototype.slice.call(resultsEl.children).forEach(function (el) {
+      var keep = items.some(function (i) { return i.id === el.dataset.id; });
+      if (!keep) {
+        el.remove();
+        delete cardMap[el.dataset.id];
+      }
+    });
+  }
+
+  function createCard(item) {
+    var card = document.createElement('article');
+    card.className = 'result';
+    card.dataset.id = item.id;
+
+    var top = document.createElement('div');
+    top.className = 'result-top';
+
+    var img = document.createElement('img');
+    img.className = 'thumb';
+    img.alt = '';
+    top.appendChild(img);
+
+    var meta = document.createElement('div');
+    meta.className = 'result-meta';
+
+    var name = document.createElement('div');
+    name.className = 'fname';
+    meta.appendChild(name);
+
+    var sub = document.createElement('div');
+    sub.className = 'fsize';
+    meta.appendChild(sub);
+    top.appendChild(meta);
+
+    var badge = document.createElement('span');
+    badge.className = 'badge';
+    top.appendChild(badge);
+
+    card.appendChild(top);
+
+    var body = document.createElement('div');
+    body.className = 'result-body';
+    card.appendChild(body);
+
+    return card;
+  }
+
+  function updateCard(card, item) {
+    var img = card.querySelector('.thumb');
+    if (img.getAttribute('src') !== item.thumb) img.src = item.thumb;
+
+    var nameEl = card.querySelector('.fname');
+    nameEl.textContent = item.name;
+    nameEl.title = item.name;
+
+    var bits = [];
+    if (item.width) bits.push(item.width + '×' + item.height);
+    if (item.size) bits.push(fmtSize(item.size));
+    if (item.status === 'ok') bits.push(detectKind(item.code));
+    card.querySelector('.fsize').textContent = bits.join(' · ');
+
+    var badge = card.querySelector('.badge');
+    badge.className = 'badge';
+    if (item.status === 'loading') {
+      badge.classList.add('loading');
+      badge.innerHTML = '<span class="spinner"></span>';
+    } else if (item.status === 'ok') {
+      badge.classList.add('ok');
+      badge.textContent = '成功';
+    } else {
+      badge.classList.add('err');
+      badge.textContent = '失败';
+    }
+
+    var body = card.querySelector('.result-body');
+    body.textContent = '';
+
+    if (item.status === 'ok') {
+      var pre = document.createElement('pre');
+      pre.className = 'code';
+      pre.textContent = item.code;   // textContent：不解析 HTML，防止注入
+      body.appendChild(pre);
+
+      var actions = document.createElement('div');
+      actions.className = 'result-actions';
+
+      actions.appendChild(makeBtn('复制文本', 'copy', false, '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>'));
+
+      if (/^https?:\/\//i.test(item.code)) {
+        actions.appendChild(makeBtn('打开链接', 'open', false, '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>'));
+      }
+
+      actions.appendChild(makeBtn('移除', 'remove', true, ''));
+      body.appendChild(actions);
+    } else if (item.status === 'fail' && item.error) {
+      var err = document.createElement('div');
+      err.className = 'err-msg';
+      err.textContent = item.error;
+      body.appendChild(err);
+
+      var actions2 = document.createElement('div');
+      actions2.className = 'result-actions';
+      actions2.appendChild(makeBtn('移除', 'remove', true, ''));
+      body.appendChild(actions2);
+    }
+  }
+
+  function makeBtn(label, action, danger, iconHtml) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mini' + (danger ? ' danger' : '');
+    b.dataset.action = action;
+    if (iconHtml) b.insertAdjacentHTML('beforeend', iconHtml);
+    b.insertAdjacentHTML('beforeend', '<span>' + label + '</span>');
+    return b;
+  }
+
+  /* ---------------- events ---------------- */
+
+  pickBtn.addEventListener('click', function () { fileInput.click(); });
+
+  fileInput.addEventListener('change', function () {
+    handleFiles(fileInput.files);
+    fileInput.value = '';
+  });
+
+  pasteBtn.addEventListener('click', function () {
+    if (navigator.clipboard && navigator.clipboard.read) {
+      navigator.clipboard.read().then(function (clipItems) {
+        var blobs = [];
+        clipItems.forEach(function (ci) {
+          ci.types.forEach(function (type) {
+            if (type.indexOf('image/') === 0) {
+              blobs.push(ci.getType(type));
+            }
+          });
+        });
+        if (!blobs.length) { toast('剪贴板里没有图片，试试直接 Ctrl+V'); return; }
+        Promise.all(blobs).then(function (list) { handleFiles(list); });
+      }).catch(function () {
+        toast('浏览器未授权读取剪贴板，请按 Ctrl+V 粘贴');
+      });
+    } else {
+      toast('请按 Ctrl+V 直接粘贴图片');
+    }
+  });
+
+  clearBtn.addEventListener('click', function () {
+    items.forEach(function (i) { URL.revokeObjectURL(i.thumb); });
+    items = [];
+    render();
+  });
+
+  resultsEl.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    var card = btn.closest('.result');
+    var id = card.dataset.id;
+    var item = items.filter(function (i) { return i.id === id; })[0];
+    if (!item) return;
+
+    var action = btn.dataset.action;
+
+    if (action === 'copy') {
+      copyText(item.code).then(function (ok) {
+        if (!ok) { toast('复制失败，可手动选中文本复制'); return; }
+        btn.classList.add('done');
+        var labelEl = btn.querySelector('span');
+        var old = labelEl.textContent;
+        labelEl.textContent = '已复制';
+        setTimeout(function () {
+          btn.classList.remove('done');
+          labelEl.textContent = old;
+        }, 1500);
+      });
+    } else if (action === 'open') {
+      window.open(item.code, '_blank', 'noopener,noreferrer');
+    } else if (action === 'remove') {
+      URL.revokeObjectURL(item.thumb);
+      items = items.filter(function (i) { return i.id !== id; });
+      render();
+    }
+  });
+
+  // 拖拽
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    dropzone.addEventListener(ev, function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      dropzone.classList.add('is-drag');
+    });
+  });
+  ['dragleave', 'dragend'].forEach(function (ev) {
+    dropzone.addEventListener(ev, function (e) {
+      if (e.target === dropzone) dropzone.classList.remove('is-drag');
+    });
+  });
+  dropzone.addEventListener('drop', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    dropzone.classList.remove('is-drag');
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      handleFiles(e.dataTransfer.files);
+    }
+  });
+
+  // 阻止拖到页面其他位置时浏览器直接打开图片
+  ['dragover', 'drop'].forEach(function (ev) {
+    window.addEventListener(ev, function (e) {
+      if (!dropzone.contains(e.target)) e.preventDefault();
+    });
+  });
+
+  // 粘贴
+  document.addEventListener('paste', function (e) {
+    var cd = e.clipboardData;
+    if (!cd) return;
+
+    var blobs = [];
+    if (cd.files && cd.files.length) {
+      blobs = Array.prototype.slice.call(cd.files);
+    } else if (cd.items) {
+      Array.prototype.forEach.call(cd.items, function (it) {
+        if (it.kind === 'file' && it.type.indexOf('image/') === 0) {
+          var f = it.getAsFile();
+          if (f) blobs.push(f);
+        }
+      });
+    }
+
+    if (blobs.length) {
+      e.preventDefault();
+      handleFiles(blobs);
+    } else {
+      toast('剪贴板里没有图片');
+    }
+  });
+
+  // 点击粘贴按钮后无障碍聚焦
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+      // 浏览器会派发 paste 事件，这里只做提示收敛，无需处理
+    }
+  });
+})();
+</script>
+</body>
+</html>
